@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CosmicExplorer — NASA Live Space Dashboard</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Inter:wght@300;400;500;600&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+
+  <!-- GSAP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+
+  <style>
+    /* ===========================
+       DESIGN TOKENS
+    =========================== */
+    :root {
+      --void:       #04060F;
+      --nebula:     #0D0821;
+      --deep:       #0D1B4B;
+      --surface:    #111827;
+      --card:       #131C30;
+      --border:     rgba(0, 212, 255, 0.12);
+      --cyan:       #00D4FF;
+      --plasma:     #7B61FF;
+      --star:       #E8F0FF;
+      --muted:      #6B7FA8;
+      --amber:      #FF8C00;
+      --red:        #FF2D55;
+      --green:      #00FF88;
+      --white:      #FFFFFF;
+      --font-display: 'Orbitron', sans-serif;
+      --font-body:    'Inter', sans-serif;
+      --font-mono:    'Share Tech Mono', monospace;
+    }
+
+    /* ===========================
+       RESET & BASE
+    =========================== */
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--void);
+      color: var(--star);
+      font-family: var(--font-body);
+      overflow-x: hidden;
+      cursor: default;
+    }
+
+    a { color: var(--cyan); text-decoration: none; }
+    img { max-width: 100%; display: block; }
+
+    /* ===========================
+       STARFIELD CANVAS
+    =========================== */
+    #starfield {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* ===========================
+       NAV
+    =========================== */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1.2rem 3rem;
+      background: linear-gradient(to bottom, rgba(4,6,15,0.95), transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-logo {
+      font-family: var(--font-display);
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--cyan);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .nav-logo .dot {
+      width: 8px; height: 8px;
+      background: var(--cyan);
+      border-radius: 50%;
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.5); opacity: 0.5; }
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 2.5rem;
+      list-style: none;
+    }
+
+    .nav-links a {
+      font-family: var(--font-display);
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      transition: color 0.3s;
+    }
+
+    .nav-links a:hover { color: var(--cyan); }
+
+    .api-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--cyan);
+      border: 1px solid var(--border);
+      padding: 0.35rem 0.8rem;
+      border-radius: 4px;
+    }
+
+    /* ===========================
+       SECTION LAYOUT
+    =========================== */
+    section {
+      position: relative;
+      z-index: 1;
+    }
+
+    .section-label {
+      font-family: var(--font-display);
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+    }
+
+    .section-label::before {
+      content: '';
+      display: block;
+      width: 30px; height: 1px;
+      background: var(--cyan);
+    }
+
+    .section-title {
+      font-family: var(--font-display);
+      font-weight: 900;
+      color: var(--white);
+      line-height: 1.1;
+    }
+
+    /* ===========================
+       HERO / APOD
+    =========================== */
+    #hero {
+      height: 100vh;
+      min-height: 700px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 6rem 4rem 4rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #apod-bg {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      transition: opacity 1.5s ease;
+      z-index: 0;
+    }
+
+    #apod-bg::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to top,
+        rgba(4,6,15,0.97) 0%,
+        rgba(4,6,15,0.6) 45%,
+        rgba(4,6,15,0.2) 100%
+      );
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      max-width: 800px;
+    }
+
+    .hero-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--cyan);
+      letter-spacing: 0.15em;
+      margin-bottom: 1rem;
+      opacity: 0;
+    }
+
+    #hero-date {
+      font-family: var(--font-display);
+      font-size: clamp(2.2rem, 4.5vw, 4rem);
+      font-weight: 900;
+      line-height: 1.05;
+      margin-bottom: 1.2rem;
+      color: var(--white);
+      opacity: 0;
+    }
+
+    #hero-desc {
+      font-size: 1rem;
+      line-height: 1.7;
+      color: rgba(232, 240, 255, 0.72);
+      max-width: 580px;
+      margin-bottom: 2rem;
+      opacity: 0;
+    }
+
+    .hero-meta {
+      display: flex;
+      gap: 2rem;
+      flex-wrap: wrap;
+      opacity: 0;
+    }
+
+    .hero-meta-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .hero-meta-item .label {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      color: var(--muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    .hero-meta-item .value {
+      font-family: var(--font-display);
+      font-size: 0.8rem;
+      color: var(--cyan);
+    }
+
+    .hero-scroll-hint {
+      position: absolute;
+      bottom: 2rem;
+      right: 3rem;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+      opacity: 0.5;
+    }
+
+    .hero-scroll-hint span {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      color: var(--muted);
+      writing-mode: vertical-rl;
+    }
+
+    .scroll-line {
+      width: 1px; height: 60px;
+      background: linear-gradient(to bottom, var(--cyan), transparent);
+      animation: scroll-line 2s ease-in-out infinite;
+    }
+
+    @keyframes scroll-line {
+      0% { transform: scaleY(0); transform-origin: top; opacity: 0; }
+      50% { transform: scaleY(1); opacity: 1; }
+      100% { transform: scaleY(0); transform-origin: bottom; opacity: 0; }
+    }
+
+    /* Loading Skeleton */
+    .skeleton {
+      background: linear-gradient(90deg, #111827 25%, #1a2540 50%, #111827 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+      border-radius: 4px;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* ===========================
+       PLANETS SECTION
+    =========================== */
+    #planets {
+      padding: 8rem 4rem;
+      background: radial-gradient(ellipse at 20% 50%, rgba(123,97,255,0.06) 0%, transparent 60%);
+    }
+
+    .planets-header {
+      margin-bottom: 4rem;
+    }
+
+    .planets-title { font-size: clamp(2rem, 3.5vw, 3rem); }
+
+    .planet-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1.2rem;
+      margin-bottom: 3rem;
+    }
+
+    .planet-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      cursor: pointer;
+      transition: border-color 0.3s, transform 0.3s, box-shadow 0.3s;
+      position: relative;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(30px);
+    }
+
+    .planet-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 0%, rgba(0,212,255,0.08), transparent 70%);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    .planet-card:hover::before { opacity: 1; }
+    .planet-card:hover {
+      border-color: rgba(0, 212, 255, 0.4);
+      transform: translateY(-4px);
+      box-shadow: 0 12px 40px rgba(0, 212, 255, 0.1);
+    }
+
+    .planet-card.active {
+      border-color: var(--cyan);
+      box-shadow: 0 0 30px rgba(0, 212, 255, 0.2);
+    }
+
+    .planet-icon {
+      font-size: 2.5rem;
+      margin-bottom: 0.8rem;
+      display: block;
+      filter: drop-shadow(0 0 12px currentColor);
+      transition: transform 0.5s ease;
+    }
+
+    .planet-card:hover .planet-icon {
+      transform: scale(1.15) rotate(10deg);
+    }
+
+    .planet-name {
+      font-family: var(--font-display);
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--white);
+      margin-bottom: 0.25rem;
+      letter-spacing: 0.08em;
+    }
+
+    .planet-type {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    /* Planet Drawer */
+    .planet-drawer {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2.5rem;
+      overflow: hidden;
+      max-height: 0;
+      opacity: 0;
+      transition: max-height 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s, padding 0.4s;
+    }
+
+    .planet-drawer.open {
+      max-height: 600px;
+      opacity: 1;
+    }
+
+    .drawer-grid {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 2.5rem;
+      align-items: start;
+    }
+
+    .drawer-visual {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .planet-big-icon {
+      font-size: 5rem;
+      animation: float 4s ease-in-out infinite;
+      filter: drop-shadow(0 0 30px var(--cyan));
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-12px); }
+    }
+
+    .drawer-name {
+      font-family: var(--font-display);
+      font-size: 1.5rem;
+      font-weight: 900;
+      color: var(--white);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    .stat-item {
+      background: rgba(0, 212, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+    }
+
+    .stat-label {
+      font-family: var(--font-mono);
+      font-size: 0.58rem;
+      color: var(--muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      margin-bottom: 0.4rem;
+    }
+
+    .stat-value {
+      font-family: var(--font-display);
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+
+    .planet-description {
+      font-size: 0.88rem;
+      line-height: 1.75;
+      color: rgba(232, 240, 255, 0.7);
+      margin-top: 1rem;
+      grid-column: 1 / -1;
+    }
+
+    /* ===========================
+       MARS SECTION
+    =========================== */
+    #mars {
+      padding: 8rem 4rem;
+      background: radial-gradient(ellipse at 80% 50%, rgba(255,45,85,0.05) 0%, transparent 60%);
+    }
+
+    .mars-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 3rem;
+      flex-wrap: wrap;
+      gap: 1.5rem;
+    }
+
+    .mars-title { font-size: clamp(2rem, 3.5vw, 3rem); }
+
+    .sol-controls {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .sol-label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+    }
+
+    .sol-input {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      padding: 0.5rem 1rem;
+      width: 90px;
+      text-align: center;
+      outline: none;
+      transition: border-color 0.3s;
+    }
+
+    .sol-input:focus { border-color: var(--cyan); }
+
+    .camera-filter {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .cam-btn {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 0.1em;
+      padding: 0.4rem 0.8rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .cam-btn.active, .cam-btn:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(0, 212, 255, 0.06);
+    }
+
+    .load-btn {
+      font-family: var(--font-display);
+      font-size: 0.65rem;
+      letter-spacing: 0.12em;
+      padding: 0.6rem 1.4rem;
+      border: 1px solid var(--cyan);
+      border-radius: 6px;
+      background: rgba(0, 212, 255, 0.08);
+      color: var(--cyan);
+      cursor: pointer;
+      transition: all 0.3s;
+      text-transform: uppercase;
+    }
+
+    .load-btn:hover {
+      background: var(--cyan);
+      color: var(--void);
+    }
+
+    .mars-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 1rem;
+    }
+
+    .mars-photo {
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--card);
+      cursor: pointer;
+      transition: transform 0.3s, box-shadow 0.3s;
+      opacity: 0;
+      transform: scale(0.95);
+    }
+
+    .mars-photo:hover {
+      transform: scale(1.04);
+      box-shadow: 0 8px 30px rgba(255,45,85,0.2);
+    }
+
+    .mars-photo img {
+      width: 100%;
+      height: 170px;
+      object-fit: cover;
+      transition: transform 0.4s;
+    }
+
+    .mars-photo:hover img { transform: scale(1.08); }
+
+    .mars-photo-info {
+      padding: 0.75rem;
+    }
+
+    .mars-photo-info .cam-name {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .mars-photo-info .photo-sol {
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      color: var(--star);
+    }
+
+    .no-photos {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 4rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      letter-spacing: 0.1em;
+    }
+
+    /* ===========================
+       ASTEROID SECTION
+    =========================== */
+    #asteroids {
+      padding: 8rem 4rem;
+      background: radial-gradient(ellipse at 50% 100%, rgba(255,140,0,0.06) 0%, transparent 60%);
+    }
+
+    .asteroid-header {
+      text-align: center;
+      margin-bottom: 4rem;
+    }
+
+    .asteroid-title { font-size: clamp(2rem, 3.5vw, 3rem); }
+
+    .asteroid-subtitle {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-top: 0.75rem;
+    }
+
+    .asteroid-date-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: rgba(0,212,255,0.05);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 0.4rem 1.2rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--cyan);
+      margin-top: 1rem;
+    }
+
+    .asteroid-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    .asteroid-row {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.2rem 1.5rem;
+      display: grid;
+      grid-template-columns: 2.5rem 1fr 1fr 1fr auto;
+      align-items: center;
+      gap: 1.5rem;
+      transition: transform 0.2s, box-shadow 0.2s;
+      opacity: 0;
+      transform: translateX(-20px);
+    }
+
+    .asteroid-row:hover {
+      transform: translateX(4px);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    }
+
+    .hazard-dot {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .hazard-dot::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 1px solid currentColor;
+      animation: ring-pulse 2s ease-in-out infinite;
+      opacity: 0.4;
+    }
+
+    @keyframes ring-pulse {
+      0%, 100% { transform: scale(1); opacity: 0.4; }
+      50% { transform: scale(1.5); opacity: 0; }
+    }
+
+    .hazard-green  { background: var(--green); color: var(--green); }
+    .hazard-yellow { background: var(--amber); color: var(--amber); animation: blink-amber 1.5s ease-in-out infinite; }
+    .hazard-red    { background: var(--red); color: var(--red); animation: blink-red 0.8s ease-in-out infinite; }
+
+    @keyframes blink-amber {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255,140,0,0.6); }
+      50% { box-shadow: 0 0 0 6px rgba(255,140,0,0); }
+    }
+
+    @keyframes blink-red {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255,45,85,0.7); }
+      50% { box-shadow: 0 0 0 8px rgba(255,45,85,0); }
+    }
+
+    .asteroid-name {
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--white);
+    }
+
+    .asteroid-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    .asteroid-stat .s-label {
+      font-family: var(--font-mono);
+      font-size: 0.55rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .asteroid-stat .s-val {
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      color: var(--star);
+    }
+
+    .hazard-tag {
+      font-family: var(--font-mono);
+      font-size: 0.55rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 0.25rem 0.6rem;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .hazard-tag.safe    { background: rgba(0,255,136,0.1); color: var(--green); border: 1px solid rgba(0,255,136,0.2); }
+    .hazard-tag.caution { background: rgba(255,140,0,0.1); color: var(--amber); border: 1px solid rgba(255,140,0,0.2); }
+    .hazard-tag.danger  { background: rgba(255,45,85,0.1);  color: var(--red);   border: 1px solid rgba(255,45,85,0.2); }
+
+    /* ===========================
+       FOOTER
+    =========================== */
+    footer {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      padding: 3rem 2rem 4rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .footer-logo {
+      font-family: var(--font-display);
+      font-size: 1.3rem;
+      font-weight: 900;
+      color: var(--cyan);
+      letter-spacing: 0.15em;
+      margin-bottom: 0.75rem;
+    }
+
+    .footer-sub {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+    }
+
+    .footer-nasa {
+      margin-top: 1.2rem;
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      color: rgba(107, 127, 168, 0.5);
+    }
+
+    /* ===========================
+       LOADER OVERLAY
+    =========================== */
+    #loader {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: var(--void);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2rem;
+      transition: opacity 0.8s;
+    }
+
+    .loader-logo {
+      font-family: var(--font-display);
+      font-size: 1.4rem;
+      font-weight: 900;
+      color: var(--cyan);
+      letter-spacing: 0.2em;
+    }
+
+    .loader-ring {
+      width: 60px; height: 60px;
+      border: 2px solid var(--border);
+      border-top-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loader-text {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    /* ===========================
+       LIGHTBOX
+    =========================== */
+    #lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(4, 6, 15, 0.95);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+      backdrop-filter: blur(10px);
+    }
+
+    #lightbox.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    .lightbox-inner {
+      max-width: 900px;
+      width: 100%;
+      position: relative;
+    }
+
+    .lightbox-close {
+      position: absolute;
+      top: -2.5rem; right: 0;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      cursor: pointer;
+      letter-spacing: 0.1em;
+      transition: color 0.2s;
+    }
+
+    .lightbox-close:hover { color: var(--white); }
+
+    #lightbox img {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    /* ===========================
+       LOADING STATES
+    =========================== */
+    .loading-msg {
+      text-align: center;
+      padding: 4rem 2rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+    }
+
+    .loading-ring {
+      display: inline-block;
+      width: 24px; height: 24px;
+      border: 2px solid var(--border);
+      border-top-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-right: 0.75rem;
+    }
+
+    /* ===========================
+       API KEY BANNER
+    =========================== */
+    .api-key-section {
+      background: rgba(0,212,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.5rem 2rem;
+      margin-bottom: 3rem;
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .api-key-section .key-text {
+      flex: 1;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .key-text span { color: var(--cyan); }
+
+    .key-input-wrap {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .key-input {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--star);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      padding: 0.5rem 1rem;
+      width: 240px;
+      outline: none;
+      transition: border-color 0.3s;
+    }
+
+    .key-input:focus { border-color: var(--cyan); }
+
+    .key-save-btn {
+      font-family: var(--font-display);
+      font-size: 0.6rem;
+      letter-spacing: 0.1em;
+      padding: 0.5rem 1rem;
+      border: 1px solid var(--cyan);
+      border-radius: 6px;
+      background: rgba(0,212,255,0.08);
+      color: var(--cyan);
+      cursor: pointer;
+      transition: all 0.3s;
+      text-transform: uppercase;
+    }
+
+    .key-save-btn:hover { background: var(--cyan); color: var(--void); }
+
+    /* ===========================
+       ORBIT RINGS DECORATION
+    =========================== */
+    .orbit-deco {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(0, 212, 255, 0.05);
+      pointer-events: none;
+    }
+
+    /* ===========================
+       RESPONSIVE
+    =========================== */
+    @media (max-width: 900px) {
+      nav { padding: 1rem 1.5rem; }
+      .nav-links { display: none; }
+      #hero { padding: 5rem 1.5rem 3rem; }
+      #planets, #mars, #asteroids { padding: 5rem 1.5rem; }
+      .planet-grid { grid-template-columns: repeat(2, 1fr); }
+      .drawer-grid { grid-template-columns: 1fr; }
+      .asteroid-row { grid-template-columns: auto 1fr; gap: 0.75rem; }
+      .asteroid-row > *:nth-child(n+3) { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="loader-logo">COSMICEXPLORER</div>
+  <div class="loader-ring"></div>
+  <div class="loader-text">Connecting to NASA APIs...</div>
+</div>
+
+<!-- STARFIELD -->
+<canvas id="starfield"></canvas>
+
+<!-- LIGHTBOX -->
+<div id="lightbox">
+  <div class="lightbox-inner">
+    <div class="lightbox-close" onclick="closeLightbox()">[ CLOSE ] ✕</div>
+    <img id="lightbox-img" src="" alt="Mars Rover Photo" />
+  </div>
+</div>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">
+    <span class="dot"></span>
+    CosmicExplorer
+  </div>
+  <ul class="nav-links">
+    <li><a href="#hero">APOD</a></li>
+    <li><a href="#planets">Planets</a></li>
+    <li><a href="#mars">Mars</a></li>
+    <li><a href="#asteroids">Asteroids</a></li>
+  </ul>
+  <div class="api-badge">⚡ POWERED BY NASA API</div>
+</nav>
+
+<!-- ===========================
+     SECTION 1: HERO / APOD
+=========================== -->
+<section id="hero">
+  <div id="apod-bg"></div>
+
+  <!-- Orbit decoration rings -->
+  <div class="orbit-deco" style="width:400px;height:400px;right:-100px;top:-100px;"></div>
+  <div class="orbit-deco" style="width:650px;height:650px;right:-200px;top:-200px;"></div>
+
+  <div class="hero-content">
+    <p class="hero-eyebrow">── NASA ASTRONOMY PICTURE OF THE DAY</p>
+    <h1 id="hero-date">Loading today's cosmic view...</h1>
+    <p id="hero-desc">Connecting to the cosmos. NASA's daily window to the universe is loading.</p>
+    <div class="hero-meta">
+      <div class="hero-meta-item">
+        <span class="label">Date</span>
+        <span class="value" id="apod-date">──────</span>
+      </div>
+      <div class="hero-meta-item">
+        <span class="label">Copyright</span>
+        <span class="value" id="apod-credit">NASA / JPL</span>
+      </div>
+      <div class="hero-meta-item">
+        <span class="label">Media</span>
+        <span class="value" id="apod-type">IMAGE</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero-scroll-hint">
+    <span>SCROLL</span>
+    <div class="scroll-line"></div>
+  </div>
+</section>
+
+<!-- ===========================
+     SECTION 2: PLANETS
+=========================== -->
+<section id="planets">
+  <div class="planets-header">
+    <div class="section-label">Solar System</div>
+    <h2 class="section-title planets-title">Planet Explorer</h2>
+  </div>
+
+  <div id="planet-grid-wrap">
+    <div class="planet-grid" id="planet-grid"></div>
+    <div class="planet-drawer" id="planet-drawer"></div>
+  </div>
+</section>
+
+<!-- ===========================
+     SECTION 3: MARS
+=========================== -->
+<section id="mars">
+  <div class="mars-header">
+    <div>
+      <div class="section-label">Mars Exploration</div>
+      <h2 class="section-title mars-title">Rover Photo Feed</h2>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:1rem;align-items:flex-end">
+      <div class="sol-controls">
+        <span class="sol-label">Martian Sol:</span>
+        <input type="number" id="sol-input" class="sol-input" value="1000" min="1" max="4000" />
+        <button class="load-btn" onclick="loadMarsPhotos()">Load Photos</button>
+      </div>
+      <div class="camera-filter" id="camera-filter">
+        <button class="cam-btn active" onclick="selectCamera(this,'all')">ALL</button>
+        <button class="cam-btn" onclick="selectCamera(this,'FHAZ')">FHAZ</button>
+        <button class="cam-btn" onclick="selectCamera(this,'RHAZ')">RHAZ</button>
+        <button class="cam-btn" onclick="selectCamera(this,'MAST')">MAST</button>
+        <button class="cam-btn" onclick="selectCamera(this,'NAVCAM')">NAVCAM</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="mars-grid" class="mars-grid">
+    <div class="loading-msg"><span class="loading-ring"></span>Fetching Mars imagery...</div>
+  </div>
+</section>
+
+<!-- ===========================
+     SECTION 4: ASTEROIDS
+=========================== -->
+<section id="asteroids">
+  <div class="asteroid-header">
+    <div class="section-label" style="justify-content:center">Near-Earth Objects</div>
+    <h2 class="section-title asteroid-title">Asteroid Radar</h2>
+    <p class="asteroid-subtitle">Live proximity tracking of near-Earth asteroids based on today's date</p>
+    <div class="asteroid-date-badge">
+      <span>📡</span>
+      <span id="neo-date-range">Loading date range...</span>
+    </div>
+  </div>
+
+  <div id="asteroid-list" class="asteroid-list">
+    <div class="loading-msg"><span class="loading-ring"></span>Scanning near-Earth space...</div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-logo">COSMICEXPLORER</div>
+  <div class="footer-sub">AN INTERACTIVE SPACE DASHBOARD — POWERED BY NASA OPEN APIS</div>
+  <div class="footer-nasa">All data provided by api.nasa.gov — Public domain as a US Federal Agency</div>
+</footer>
+
+<!-- ===========================
+     JAVASCRIPT
+=========================== -->
+<script>
+// ───────────────────────────────────────────
+// CONFIG
+// ───────────────────────────────────────────
+const NASA_KEY = 'PEH25H0KijICI77ga6S60hVwGYDX2TRHoLaM5Kw7';
+const BASE = 'https://api.nasa.gov';
+
+// ───────────────────────────────────────────
+// STARFIELD CANVAS
+// ───────────────────────────────────────────
+(function initStarfield() {
+  const canvas = document.getElementById('starfield');
+  const ctx = canvas.getContext('2d');
+  let stars = [];
+  let W, H;
+
+  function resize() {
+    W = canvas.width  = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+
+  function makeStar() {
+    return {
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: Math.random() * 1.4 + 0.3,
+      alpha: Math.random() * 0.7 + 0.1,
+      speed: Math.random() * 0.015 + 0.005,
+      twinkle: Math.random() * Math.PI * 2
+    };
+  }
+
+  function init() {
+    resize();
+    stars = Array.from({ length: 280 }, makeStar);
+  }
+
+  function draw(t) {
+    ctx.clearRect(0, 0, W, H);
+    stars.forEach(s => {
+      s.twinkle += s.speed;
+      const a = s.alpha * (0.6 + 0.4 * Math.sin(s.twinkle));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(232,240,255,${a})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('resize', resize);
+  init();
+  requestAnimationFrame(draw);
+})();
+
+// ───────────────────────────────────────────
+// APOD — Hero Section
+// ───────────────────────────────────────────
+async function loadAPOD() {
+  try {
+    const res  = await fetch(`${BASE}/planetary/apod?api_key=${NASA_KEY}`);
+    const data = await res.json();
+
+    const bg = document.getElementById('apod-bg');
+    if (data.media_type === 'image') {
+      bg.style.backgroundImage = `url('${data.hdurl || data.url}')`;
+    } else {
+      bg.style.background = 'radial-gradient(ellipse at center, #1A0533 0%, #04060F 70%)';
+    }
+
+    document.getElementById('hero-date').textContent  = data.title;
+    document.getElementById('hero-desc').textContent  = data.explanation.slice(0, 220) + '…';
+    document.getElementById('apod-date').textContent  = data.date;
+    document.getElementById('apod-credit').textContent= data.copyright ? data.copyright.replace('\n','') : 'NASA / Public Domain';
+    document.getElementById('apod-type').textContent  = data.media_type.toUpperCase();
+
+    // Animate in
+    gsap.to('.hero-eyebrow', { opacity: 1, y: 0, duration: 1, delay: 0.4, ease: 'power3.out' });
+    gsap.from('#hero-date',  { y: 40, opacity: 0, duration: 1, delay: 0.7, ease: 'power3.out' });
+    gsap.to('#hero-date',    { opacity: 1, duration: 0.1 });
+    gsap.from('#hero-desc',  { y: 30, opacity: 0, duration: 1, delay: 1, ease: 'power3.out' });
+    gsap.to('#hero-desc',    { opacity: 1, duration: 0.1 });
+    gsap.from('.hero-meta',  { y: 20, opacity: 0, duration: 1, delay: 1.3, ease: 'power3.out' });
+    gsap.to('.hero-meta',    { opacity: 1, duration: 0.1 });
+  } catch (e) {
+    document.getElementById('hero-date').textContent = 'Astronomy Picture of the Day';
+    document.getElementById('hero-desc').textContent = 'Unable to connect to NASA APOD API. Check your API key.';
+    gsap.to(['#hero-date','#hero-desc','.hero-meta'], { opacity: 1, duration: 0.5 });
+  }
+}
+
+// ───────────────────────────────────────────
+// PLANETS — Static Data + NASA Image Library
+// ───────────────────────────────────────────
+const PLANETS = [
+  { name:'Mercury', emoji:'🌑', type:'Terrestrial',
+    stats:{ 'Diameter':'4,879 km', 'Day':'58.6 Earth days', 'Distance from Sun':'0.39 AU', 'Temp (day)':'430°C' },
+    desc:'The smallest planet in our solar system and closest to the Sun, Mercury races around the Sun every 88 Earth days and has a surface scarred by craters.' },
+  { name:'Venus',   emoji:'🌕', type:'Terrestrial',
+    stats:{ 'Diameter':'12,104 km', 'Day':'243 Earth days', 'Distance from Sun':'0.72 AU', 'Temp (avg)':'462°C' },
+    desc:'Shrouded in thick clouds of sulfuric acid, Venus is the hottest planet with a runaway greenhouse effect. Its surface pressure is 92x that of Earth.' },
+  { name:'Earth',   emoji:'🌍', type:'Terrestrial',
+    stats:{ 'Diameter':'12,742 km', 'Day':'24 hours', 'Distance from Sun':'1.00 AU', 'Temp (avg)':'15°C' },
+    desc:'Our home world. The only known planet in the universe confirmed to harbor life, covered 71% by liquid water and wrapped in a nitrogen-oxygen atmosphere.' },
+  { name:'Mars',    emoji:'🔴', type:'Terrestrial',
+    stats:{ 'Diameter':'6,779 km', 'Day':'24.6 hours', 'Distance from Sun':'1.52 AU', 'Temp (avg)':'-65°C' },
+    desc:'The Red Planet, currently explored by NASA\'s Curiosity and Perseverance rovers. Mars has the tallest volcano (Olympus Mons) in the solar system.' },
+  { name:'Jupiter', emoji:'🟠', type:'Gas Giant',
+    stats:{ 'Diameter':'139,820 km', 'Day':'9.9 hours', 'Distance from Sun':'5.20 AU', 'Moons':'95 known' },
+    desc:'The largest planet, a swirling mass of hydrogen and helium. Its Great Red Spot is a storm that has raged for at least 400 years.' },
+  { name:'Saturn',  emoji:'🪐', type:'Gas Giant',
+    stats:{ 'Diameter':'116,460 km', 'Day':'10.7 hours', 'Distance from Sun':'9.58 AU', 'Ring Width':'282,000 km' },
+    desc:'Defined by its stunning ring system made of ice and rock, Saturn is the least dense planet — it would float in water. It has 146 known moons.' },
+  { name:'Uranus',  emoji:'🔵', type:'Ice Giant',
+    stats:{ 'Diameter':'50,724 km', 'Day':'17.2 hours', 'Distance from Sun':'19.2 AU', 'Tilt':'97.77°' },
+    desc:'Uranus rotates on its side, with its axis tilted 98°. This ice giant has faint rings, 27 known moons, and temperatures plunging to -224°C.' },
+  { name:'Neptune', emoji:'💙', type:'Ice Giant',
+    stats:{ 'Diameter':'49,244 km', 'Day':'16 hours', 'Distance from Sun':'30.05 AU', 'Wind Speed':'2,100 km/h' },
+    desc:'The windiest planet, with supersonic storms. Neptune\'s largest moon Triton orbits in the wrong direction and is slowly spiraling inward.' },
+];
+
+function buildPlanets() {
+  const grid = document.getElementById('planet-grid');
+  PLANETS.forEach((planet, i) => {
+    const card = document.createElement('div');
+    card.className = 'planet-card';
+    card.setAttribute('data-index', i);
+    card.innerHTML = `
+      <span class="planet-icon">${planet.emoji}</span>
+      <div class="planet-name">${planet.name}</div>
+      <div class="planet-type">${planet.type}</div>
+    `;
+    card.addEventListener('click', () => openPlanetDrawer(planet, card));
+    grid.appendChild(card);
+  });
+
+  // ScrollTrigger entrance
+  gsap.registerPlugin(ScrollTrigger);
+  gsap.to('.planet-card', {
+    opacity: 1, y: 0, duration: 0.7,
+    stagger: 0.08,
+    ease: 'power3.out',
+    scrollTrigger: { trigger: '#planets', start: 'top 75%' }
+  });
+}
+
+let activeCard = null;
+function openPlanetDrawer(planet, card) {
+  const drawer = document.getElementById('planet-drawer');
+
+  if (activeCard === card) {
+    drawer.classList.remove('open');
+    card.classList.remove('active');
+    activeCard = null;
+    return;
+  }
+
+  if (activeCard) activeCard.classList.remove('active');
+  card.classList.add('active');
+  activeCard = card;
+
+  const statsHTML = Object.entries(planet.stats)
+    .map(([k,v]) => `<div class="stat-item"><div class="stat-label">${k}</div><div class="stat-value">${v}</div></div>`)
+    .join('');
+
+  drawer.innerHTML = `
+    <div class="drawer-grid">
+      <div class="drawer-visual">
+        <div class="planet-big-icon">${planet.emoji}</div>
+        <div class="drawer-name">${planet.name}</div>
+        <div class="planet-type" style="font-family:var(--font-mono);font-size:0.65rem;color:var(--muted);letter-spacing:0.1em;">${planet.type}</div>
+      </div>
+      <div>
+        <div class="stats-grid">${statsHTML}</div>
+        <div class="planet-description">${planet.desc}</div>
+      </div>
+    </div>
+  `;
+
+  drawer.classList.add('open');
+  drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ───────────────────────────────────────────
+// MARS PHOTOS
+// ───────────────────────────────────────────
+let currentCamera = 'all';
+let allMarsPhotos = [];
+
+function selectCamera(btn, cam) {
+  document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentCamera = cam;
+  renderMarsPhotos();
+}
+
+async function loadMarsPhotos() {
+  const sol = document.getElementById('sol-input').value || 1000;
+  const grid = document.getElementById('mars-grid');
+  grid.innerHTML = `<div class="loading-msg"><span class="loading-ring"></span>Fetching Sol ${sol} imagery from Curiosity...</div>`;
+
+  try {
+    const res  = await fetch(`${BASE}/mars-photos/api/v1/rovers/curiosity/photos?sol=${sol}&api_key=${NASA_KEY}`);
+    const data = await res.json();
+    allMarsPhotos = data.photos || [];
+    renderMarsPhotos();
+  } catch (e) {
+    grid.innerHTML = `<div class="loading-msg">Failed to fetch Mars photos. Try a different Sol (e.g. 1000, 500, 2000).</div>`;
+  }
+}
+
+function renderMarsPhotos() {
+  const grid = document.getElementById('mars-grid');
+  const filtered = currentCamera === 'all'
+    ? allMarsPhotos
+    : allMarsPhotos.filter(p => p.camera.name === currentCamera);
+
+  const toShow = filtered.slice(0, 20);
+
+  if (!toShow.length) {
+    grid.innerHTML = `<div class="no-photos">No photos found for this Sol + camera combination. Try Sol 1000 or 2000.</div>`;
+    return;
+  }
+
+  grid.innerHTML = toShow.map(p => `
+    <div class="mars-photo" onclick="openLightbox('${p.img_src}')">
+      <img src="${p.img_src}" alt="Mars photo by ${p.camera.full_name}" loading="lazy" />
+      <div class="mars-photo-info">
+        <div class="cam-name">${p.camera.full_name}</div>
+        <div class="photo-sol">Sol ${p.sol} · ${p.earth_date}</div>
+      </div>
+    </div>
+  `).join('');
+
+  // Staggered entrance
+  gsap.fromTo('.mars-photo',
+    { opacity: 0, scale: 0.9 },
+    { opacity: 1, scale: 1, duration: 0.5, stagger: 0.06, ease: 'power2.out' }
+  );
+}
+
+// ───────────────────────────────────────────
+// ASTEROIDS — NeoWs
+// ───────────────────────────────────────────
+async function loadAsteroids() {
+  const today = new Date().toISOString().split('T')[0];
+  const tomorrow = new Date(Date.now() + 864e5).toISOString().split('T')[0];
+
+  document.getElementById('neo-date-range').textContent = `${today} → ${tomorrow}`;
+
+  try {
+    const res = await fetch(`${BASE}/neo/rest/v1/feed?start_date=${today}&end_date=${today}&api_key=${NASA_KEY}`);
+    const data = await res.json();
+
+    const all = Object.values(data.near_earth_objects || {}).flat();
+    // Sort by miss distance
+    all.sort((a,b) => {
+      const da = parseFloat(a.close_approach_data?.[0]?.miss_distance?.kilometers || 1e10);
+      const db = parseFloat(b.close_approach_data?.[0]?.miss_distance?.kilometers || 1e10);
+      return da - db;
+    });
+
+    const list = document.getElementById('asteroid-list');
+
+    if (!all.length) {
+      list.innerHTML = `<div class="loading-msg">No near-Earth objects found for today. Try again tomorrow.</div>`;
+      return;
+    }
+
+    list.innerHTML = all.slice(0, 15).map((neo, i) => {
+      const approach = neo.close_approach_data?.[0] || {};
+      const missKm   = parseFloat(approach.miss_distance?.kilometers || 0);
+      const missM    = Math.round(missKm).toLocaleString();
+      const speed    = parseFloat(approach.relative_velocity?.kilometers_per_hour || 0).toFixed(0);
+      const diam     = ((neo.estimated_diameter?.kilometers?.estimated_diameter_min + neo.estimated_diameter?.kilometers?.estimated_diameter_max) / 2 * 1000).toFixed(0);
+      const hazard   = neo.is_potentially_hazardous_asteroid;
+      const missLunar= parseFloat(approach.miss_distance?.lunar || 0).toFixed(2);
+
+      let level, tagClass, dotClass;
+      if (hazard) {
+        level = 'HAZARDOUS'; tagClass = 'danger'; dotClass = 'hazard-red';
+      } else if (missKm < 5000000) {
+        level = 'CAUTION'; tagClass = 'caution'; dotClass = 'hazard-yellow';
+      } else {
+        level = 'SAFE'; tagClass = 'safe'; dotClass = 'hazard-green';
+      }
+
+      return `
+        <div class="asteroid-row" style="animation-delay:${i*0.05}s">
+          <div class="hazard-dot ${dotClass}"></div>
+          <div class="asteroid-name">${neo.name.replace(/[()]/g,'').trim()}</div>
+          <div class="asteroid-stat">
+            <span class="s-label">Miss Distance</span>
+            <span class="s-val">${missM} km</span>
+          </div>
+          <div class="asteroid-stat">
+            <span class="s-label">Velocity</span>
+            <span class="s-val">${parseInt(speed).toLocaleString()} km/h</span>
+          </div>
+          <div class="asteroid-stat">
+            <span class="s-label">Est. Diameter</span>
+            <span class="s-val">${diam} m</span>
+          </div>
+          <div class="hazard-tag ${tagClass}">${level}</div>
+        </div>
+      `;
+    }).join('');
+
+    // Scroll-triggered entrance
+    gsap.fromTo('.asteroid-row',
+      { opacity: 0, x: -20 },
+      {
+        opacity: 1, x: 0, duration: 0.5, stagger: 0.07, ease: 'power2.out',
+        scrollTrigger: { trigger: '#asteroids', start: 'top 75%' }
+      }
+    );
+  } catch (e) {
+    document.getElementById('asteroid-list').innerHTML = `
+      <div class="loading-msg">Could not fetch asteroid data. NASA API may be rate-limited. Get a free key at api.nasa.gov</div>`;
+  }
+}
+
+// ───────────────────────────────────────────
+// LIGHTBOX
+// ───────────────────────────────────────────
+function openLightbox(src) {
+  document.getElementById('lightbox-img').src = src;
+  document.getElementById('lightbox').classList.add('visible');
+}
+
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('visible');
+}
+
+document.getElementById('lightbox').addEventListener('click', function(e) {
+  if (e.target === this) closeLightbox();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeLightbox();
+});
+
+// ───────────────────────────────────────────
+// BOOT — Load Everything
+// ───────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', async () => {
+  gsap.registerPlugin(ScrollTrigger);
+
+  // Build static planets immediately
+  buildPlanets();
+
+  // Fire off NASA API calls in parallel
+  await Promise.all([
+    loadAPOD(),
+    loadAsteroids(),
+    loadMarsPhotos()
+  ]);
+
+  // Dismiss loader
+  const loader = document.getElementById('loader');
+  gsap.to(loader, { opacity: 0, duration: 0.8, delay: 0.3, onComplete: () => loader.remove() });
+});
+</script>
+</body>
+</html>
