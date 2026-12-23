@@ -1,6 +1,6 @@
 # 🌌 CosmicExplorer — Interactive NASA Space Dashboard
 
-> A fully animated, real-time space exploration website powered by NASA's Open APIs.
+> A fully animated, real-time space exploration website powered by NASA's Open APIs
 
 ---
 
